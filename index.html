@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Painel Agrometeorológico Avançado - Acerola</title>
+    <!-- Leaflet CSS -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <!-- Chart.js -->
+    <script type="text/javascript" src="https://me.kes.v2.scr.kaspersky-labs.com/7EA5E9BB-55E1-4C31-9C21-4943DDFED2E4/main.js?attr=vdMDz9VAJpcAx11dfNJC4psQDj99zE9c38-2yaQdLw0n-ie8oVpFE4s4YAiqdQufF2-Lo26tOrPQ8Hnzcuup-YmdbYrJuEnUNQUEAhJm2pPir2FSirZvsFJrIolcJ35VY2vmk0F5bLcJ3voUtJHKB_JI9x86_C23Z1IsUQcSFj5MhzJLh6DipANyyRfKZAwB_9V3B4txH-Z-hbOFl5z8MW1OUCD1hEmLM1Z3o1IQa6HkSthshf9-HXC603SuF8Z8odRgBw0e97KOzv2Vfd6Q1hqg17WvEcDcsCdymDq-gIcDGCKIzZzI-Am2HV4sRo5GXOCkFiyOLa7hxzuOWVd4EQ" charset="UTF-8"></script><script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        body { font-family: 'Segoe UI', Roboto, Arial, sans-serif; background-color: #f4f7f6; color: #333; margin: 0; padding: 20px; }
+        .container { max-width: 1200px; margin: 0 auto; background: #fff; padding: 30px; border-radius: 12px; box-shadow: 0 4px 15px rgba(0,0,0,0.05); }
+        h1 { color: #2e7d32; text-align: center; margin-bottom: 5px; }
+        .subtitle { text-align: center; color: #666; margin-bottom: 30px; }
+        
+        .dashboard-grid { display: grid; grid-template-columns: 1fr 2fr; gap: 20px; margin-bottom: 30px; }
+        @media (max-width: 768px) { .dashboard-grid { grid-template-columns: 1fr; } }
+        
+        .control-panel { background-color: #f8f9fa; padding: 20px; border-radius: 8px; border: 1px solid #e0e0e0; }
+        .form-group { margin-bottom: 15px; }
+        label { display: block; margin-bottom: 5px; font-weight: bold; font-size: 0.9em; color: #555; }
+        input[type="date"], input[type="text"] { width: 100%; padding: 8px; border: 1px solid #ccc; border-radius: 4px; box-sizing: border-box; }
+        
+        .btn { display: block; width: 100%; padding: 10px; border: none; border-radius: 4px; font-weight: bold; cursor: pointer; margin-bottom: 10px; transition: background 0.3s; }
+        .btn-primary { background-color: #2e7d32; color: white; }
+        .btn-primary:hover { background-color: #1b5e20; }
+        .btn-secondary { background-color: #0277bd; color: white; }
+        .btn-secondary:hover { background-color: #01579b; }
+        
+        #map { height: 350px; border-radius: 8px; border: 1px solid #ccc; z-index: 1; }
+        
+        .chart-container { margin-top: 20px; }
+        .chart-wrapper { position: relative; height: 300px; width: 100%; margin-bottom: 30px; }
+        
+        .alert { padding: 15px; background-color: #fff3cd; color: #856404; border-radius: 4px; margin-bottom: 20px; border-left: 4px solid #ffeeba; font-size: 0.9em; }
+        #loading { text-align: center; font-weight: bold; color: #2e7d32; padding: 20px; display: none; }
+    </style>
+</head>
+<body>
+
+    <div class="container">
+        <h1>Painel Preditivo: Cultura da Acerola</h1>
+        <div class="subtitle">Análise Histórica, Modelagem e Previsão Georreferenciada</div>
+        
+        <div class="alert">
+            <strong>Nota Técnica:</strong> Renderizar 30 anos de dados diários simultaneamente (aprox. 11.000 registros) pode travar o navegador. Utilize os filtros abaixo para analisar safras ou janelas históricas específicas. Para previsões de 36 meses, a meteorologia utiliza médias climáticas mensais, representadas na aba de projeção climática.
+        </div>
+
+        <div class="dashboard-grid">
+            <!-- Painel Esquerdo: Controles e Mapa -->
+            <div class="control-panel">
+                <div class="form-group">
+                    <label>Selecione a Área no Mapa (Talhão)</label>
+                    <div id="map"></div>
+                </div>
+                
+                <div class="form-group" style="display: flex; gap: 10px;">
+                    <div style="flex: 1;">
+                        <label>Latitude</label>
+                        <input type="text" id="lat" value="-9.3948" readonly>
+                    </div>
+                    <div style="flex: 1;">
+                        <label>Longitude</label>
+                        <input type="text" id="lon" value="-40.5076" readonly>
+                    </div>
+                </div>
+
+                <hr style="border: 0; border-top: 1px solid #e0e0e0; margin: 20px 0;">
+                
+                <div class="form-group">
+                    <label>Data Inicial (Histórico desde 1940)</label>
+                    <input type="date" id="startDate" value="2023-01-01">
+                </div>
+                <div class="form-group">
+                    <label>Data Final</label>
+                    <input type="date" id="endDate" value="2023-12-31">
+                </div>
+
+                <button class="btn btn-primary" onclick="fetchHistoricalData()">Analisar Histórico Selecionado</button>
+                <button class="btn btn-secondary" onclick="fetchForecastData()">Ver Previsão (Próximos 14 dias)</button>
+            </div>
+
+            <!-- Painel Direito: Gráficos -->
+            <div class="chart-container">
+                <div id="loading">Processando matriz de dados...</div>
+                
+                <div id="charts" style="display: none;">
+                    <h3 style="color: #0277bd; font-size: 1.1em;">Índice Pluviométrico Acumulado (mm)</h3>
+                    <div class="chart-wrapper"><canvas id="precipChart"></canvas></div>
+
+                    <h3 style="color: #c62828; font-size: 1.1em;">Amplitude Térmica (°C)</h3>
+                    <div class="chart-wrapper"><canvas id="tempChart"></canvas></div>
+
+                    <h3 style="color: #f57f17; font-size: 1.1em;">Radiação Solar (MJ/m²)</h3>
+                    <div class="chart-wrapper"><canvas id="radChart"></canvas></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Scripts -->
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script>
+        // Inicializa o Mapa focado em Petrolina
+        const map = L.map('map').setView([-9.3948, -40.5076], 10);
+        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+            attribution: '© OpenStreetMap contributors'
+        }).addTo(map);
+
+        let marker = L.marker([-9.3948, -40.5076]).addTo(map);
+
+        // Atualiza coordenadas ao clicar no mapa
+        map.on('click', function(e) {
+            const lat = e.latlng.lat.toFixed(4);
+            const lon = e.latlng.lng.toFixed(4);
+            document.getElementById('lat').value = lat;
+            document.getElementById('lon').value = lon;
+            
+            if (marker) map.removeLayer(marker);
+            marker = L.marker([lat, lon]).addTo(map);
+        });
+
+        // Variáveis globais para os gráficos (para destruí-los ao atualizar)
+        let precipChart, tempChart, radChart;
+
+        // Função para formatar datas nos eixos
+        function formatDates(datesArr) {
+            return datesArr.map(d => {
+                const parts = d.split('-');
+                return parts.length === 3 ? `${parts[2]}/${parts[1]}/${parts[0].slice(2)}` : d;
+            });
+        }
+
+        async function fetchHistoricalData() {
+            const lat = document.getElementById('lat').value;
+            const lon = document.getElementById('lon').value;
+            const start = document.getElementById('startDate').value;
+            const end = document.getElementById('endDate').value;
+            
+            // API Archive do Open-Meteo
+            const url = `https://archive-api.open-meteo.com/v1/archive?latitude=${lat}&longitude=${lon}&start_date=${start}&end_date=${end}&daily=temperature_2m_max,temperature_2m_min,precipitation_sum,shortwave_radiation_sum&timezone=America%2FSao_Paulo`;
+            
+            processData(url);
+        }
+
+        async function fetchForecastData() {
+            const lat = document.getElementById('lat').value;
+            const lon = document.getElementById('lon').value;
+            
+            // API Forecast estendida (14 dias)
+            const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&daily=temperature_2m_max,temperature_2m_min,precipitation_sum,shortwave_radiation_sum&timezone=America%2FSao_Paulo&forecast_days=14`;
+            
+            processData(url);
+        }
+
+        async function processData(url) {
+            document.getElementById('loading').style.display = 'block';
+            document.getElementById('charts').style.display = 'none';
+
+            try {
+                const response = await fetch(url);
+                const data = await response.json();
+                
+                if(data.error) throw new Error(data.reason);
+
+                const daily = data.daily;
+                const labels = formatDates(daily.time);
+
+                document.getElementById('loading').style.display = 'none';
+                document.getElementById('charts').style.display = 'block';
+
+                renderCharts(labels, daily.precipitation_sum, daily.temperature_2m_max, daily.temperature_2m_min, daily.shortwave_radiation_sum);
+
+            } catch (error) {
+                console.error("Erro:", error);
+                alert("Erro ao buscar dados. Verifique o limite de datas ou a conexão.");
+                document.getElementById('loading').style.display = 'none';
+            }
+        }
+
+        const commonOptions = { responsive: true, maintainAspectRatio: false, elements: { point: { radius: 1 } }, plugins: { legend: { position: 'bottom' } } };
+
+        function renderCharts(labels, precip, tMax, tMin, rad) {
+            if (precipChart) precipChart.destroy();
+            if (tempChart) tempChart.destroy();
+            if (radChart) radChart.destroy();
+
+            const ctxP = document.getElementById('precipChart').getContext('2d');
+            precipChart = new Chart(ctxP, {
+                type: 'bar',
+                data: { labels: labels, datasets: [{ label: 'Chuva (mm)', data: precip, backgroundColor: '#0277bd' }] },
+                options: commonOptions
+            });
+
+            const ctxT = document.getElementById('tempChart').getContext('2d');
+            tempChart = new Chart(ctxT, {
+                type: 'line',
+                data: {
+                    labels: labels,
+                    datasets: [
+                        { label: 'Máxima (°C)', data: tMax, borderColor: '#c62828', borderWidth: 2, tension: 0.2 },
+                        { label: 'Mínima (°C)', data: tMin, borderColor: '#1565c0', borderWidth: 2, tension: 0.2 }
+                    ]
+                },
+                options: commonOptions
+            });
+
+            const ctxR = document.getElementById('radChart').getContext('2d');
+            radChart = new Chart(ctxR, {
+                type: 'line',
+                data: { labels: labels, datasets: [{ label: 'Radiação Solar (MJ/m²)', data: rad, borderColor: '#f57f17', backgroundColor: 'rgba(245, 127, 23, 0.1)', fill: true, borderWidth: 2, tension: 0.2 }] },
+                options: commonOptions
+            });
+        }
+
+        // Inicia com o histórico do último ano ao carregar
+        window.onload = () => {
+            const today = new Date();
+            const lastYear = new Date(); lastYear.setFullYear(today.getFullYear() - 1);
+            
+            document.getElementById('endDate').value = today.toISOString().split('T')[0];
+            document.getElementById('startDate').value = lastYear.toISOString().split('T')[0];
+            
+            // fetchHistoricalData(); // Opcional: auto-load ao abrir
+        };
+    </script>
+</body>
+</html>
